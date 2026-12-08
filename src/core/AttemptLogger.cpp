@@ -9,7 +9,7 @@ namespace walldash
 {
 	bool ShouldSaveAttempt(const SaveSettings& settings, const AttemptResult& attempt)
 	{
-		if (!settings.attemptLog || settings.paused || !settings.overlayShown)
+		if (!settings.attemptLog || settings.paused)
 			return false;
 		return !(settings.skipFast && IsFastDash(attempt, settings.fastSpeed));
 	}

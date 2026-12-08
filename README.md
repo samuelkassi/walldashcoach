@@ -45,9 +45,11 @@ Everything can be changed in the settings window, including every band and each 
 
 **Fast dashes:** dashes faster than a speed you choose (2100 uu/s along the wall at the first press by default) can be shown separately in the session stats or left out of them, and can also be left out of the attempt CSV.
 
-**Hiding the overlay:** while the overlay is hidden, attempts are not added to the session stats or saved to the CSV, so the numbers are where you left them when you show it again.
+**Hiding the overlay:** hiding the overlay only stops it being drawn. Attempts are still added to the session stats and saved to the CSV, so the numbers are up to date when you show it again.
 
-**Pause logging:** a tickbox at the top of the settings window stops attempts being saved, without turning the plugin off. A yellow note on the overlay shows while it is on, and it is always off when the game starts.
+**Pause logging:** a tickbox at the top of the settings window stops attempts being saved, without turning the plugin off. A yellow note on the overlay shows while it is on, even when the rest of the overlay is hidden, and it is always off when the game starts.
+
+**Buttons:** to show or hide the overlay, or pause and resume logging, from a button, bind `walldash_toggle_overlay` or `walldash_toggle_logging` in BakkesMod's Bindings tab. Each prints what it changed to the console.
 
 ![The overlay with the chain counter and speed lost between dashes showing](docs/images/overlay-chain.jpg)
 
@@ -61,6 +63,8 @@ Everything can be changed in the settings window, including every band and each 
 | `walldash_console_log 1` | Also prints each attempt to the console. |
 | `walldash_attempt_log 0` | Stops saving attempts to a file. On by default. |
 | `walldash_logging_paused 1` | Pauses saving attempts until set back to `0` or the game restarts. |
+| `walldash_toggle_overlay` | Shows or hides the overlay. Attempts are still tracked and saved while it is hidden. |
+| `walldash_toggle_logging` | Pauses or resumes saving attempts. |
 | `walldash_debug_log 1` | Starts a detailed per-tick log. Set to `0` to stop. |
 | `walldash_debug_status` | Prints session stats, log paths and how many times each game event fired. |
 

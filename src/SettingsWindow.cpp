@@ -43,7 +43,7 @@ void WallDashCoach::RenderSettings()
 	ImGui::TextUnformatted("Wall Dash Coach: measures wall dash attempts in freeplay.");
 	ImGui::Separator();
 
-	SettingsCheckbox("Show the overlay (while hidden, attempts are not counted or saved)", "walldash_overlay_on");
+	SettingsCheckbox("Show the overlay (hiding it does not stop tracking or saving attempts)", "walldash_overlay_on");
 	SettingsCheckbox("Pause logging (attempts are not saved until you untick this)", "walldash_logging_paused");
 	SettingsCheckbox("Split session stats by wall", "walldash_stats_by_wall");
 	SettingsCheckbox("Show average speed gain in session stats", "walldash_stats_speed_gain");

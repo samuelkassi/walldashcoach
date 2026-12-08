@@ -159,7 +159,7 @@ namespace
 		ok &= Check("save: attempt log off does not save", !ShouldSaveAttempt({ .attemptLog = false }, attempt));
 		ok &= Check("save: paused does not save", !ShouldSaveAttempt({ .paused = true }, attempt));
 		ok &= Check("save: fast dash saved unless skipped", ShouldSaveAttempt(save, fast) && !ShouldSaveAttempt({ .skipFast = true }, fast));
-		ok &= Check("save: overlay hidden does not save (v1.1.2 behaviour)", !ShouldSaveAttempt({ .overlayShown = false }, attempt));
+		// The overlay is not part of SaveSettings at all, so hiding it cannot stop saving.
 
 		fs::remove_all(folder, error);
 		std::cout << (ok ? "Logger checks passed\n" : "Logger checks FAILED\n");

@@ -151,6 +151,36 @@ void WallDashCoach::onLoad()
 		[this](std::vector<std::string>) { ExportShareData(); },
 		"Write an anonymised copy of your attempt files, for you to share if you choose. Nothing is sent", PERMISSION_ALL);
 
+	// For binding to buttons. Each one is independent of the other.
+	cvarManager->registerNotifier("walldash_toggle_overlay",
+		[this](std::vector<std::string>)
+		{
+			CVarWrapper cvar = cvarManager->getCvar("walldash_overlay_on");
+			if (cvar.IsNull())
+				return;
+			const bool shown = !cvar.getBoolValue();
+			cvar.setValue(shown);
+			LOG("Wall Dash Coach: overlay {}", shown ? "shown" : "hidden, attempts are still tracked and saved");
+		},
+		"Show or hide the overlay. Tracking and saving carry on while it is hidden", PERMISSION_ALL);
+
+	cvarManager->registerNotifier("walldash_toggle_logging",
+		[this](std::vector<std::string>)
+		{
+			CVarWrapper cvar = cvarManager->getCvar("walldash_logging_paused");
+			if (cvar.IsNull())
+				return;
+			const bool paused = !cvar.getBoolValue();
+			cvar.setValue(paused);
+			if (paused)
+				LOG("Wall Dash Coach: logging paused, attempts are not saved");
+			else if (!*attemptLogEnabled)
+				LOG("Wall Dash Coach: logging unpaused, but saving attempts is off in the settings");
+			else
+				LOG("Wall Dash Coach: logging on, attempts are saved");
+		},
+		"Pause or resume saving attempts. Not kept after a restart", PERMISSION_ALL);
+
 	cvarManager->registerNotifier("walldash_debug_status",
 		[this](std::vector<std::string>) { PrintStatus(); },
 		"Print the session stats, log paths and how many times each event fired", PERMISSION_ALL);
@@ -275,7 +305,6 @@ walldash::SaveSettings WallDashCoach::CurrentSaveSettings() const
 	walldash::SaveSettings save;
 	save.attemptLog = *attemptLogEnabled;
 	save.paused = *loggingPaused;
-	save.overlayShown = overlay.Enabled();
 	save.skipFast = *fastSkipCsv;
 	save.fastSpeed = *fastSpeed;
 	return save;
@@ -552,11 +581,8 @@ void WallDashCoach::OnAttemptFinished(const AttemptResult& attempt)
 {
 	attemptCount++;
 
-	// With the overlay hidden nothing is recorded, so the stats and the file
-	// pick up where they left off once it is shown again.
-	if (!overlay.Enabled())
-		return;
-
+	// Recorded whether or not the overlay is shown: the overlay only reads this
+	// state and draws it.
 	stats.Add(attempt);
 	lastAttempt = attempt;
 	hasLastAttempt = true;
@@ -673,7 +699,8 @@ void WallDashCoach::PrintStatus()
 {
 	LOG("Wall Dash Coach: session {}, {} attempts, game speed {:.2f}", sessionId, attemptCount, gameSpeed);
 	LOG("Wall Dash Coach: {}", stats.Summary(CurrentStatsOptions()));
-	LOG("Wall Dash Coach: attempt logging {}", !*attemptLogEnabled ? "off" : (*loggingPaused ? "paused" : (!overlay.Enabled() ? "stopped, overlay hidden" : "on")));
+	LOG("Wall Dash Coach: overlay {}", overlay.Enabled() ? "shown" : "hidden");
+	LOG("Wall Dash Coach: attempt logging {}", !*attemptLogEnabled ? "off" : (*loggingPaused ? "paused" : "on"));
 	LOG("Wall Dash Coach: attempt file: {}", logger.AttemptFile().empty() ? "none yet" : logger.AttemptFile().string());
 	LOG("Wall Dash Coach: debug log {}, file: {}, rows: {}", *debugLogEnabled ? "on" : "off",
 		logger.DebugLogPath().empty() ? "none" : logger.DebugLogPath(), logger.DebugRowsWritten());

@@ -140,7 +140,9 @@ void Overlay::RegisterCvars(const std::shared_ptr<CVarManagerWrapper>& cvarManag
 
 void Overlay::Draw(CanvasWrapper& canvas, const OverlayData& data)
 {
-	if (!*enabled)
+	// With the overlay hidden only the logging paused note can show, as the one
+	// warning that attempts are not being saved.
+	if (!*enabled && !data.loggingPaused)
 		return;
 
 	const Vector2 screenSize = canvas.GetSize();
@@ -149,7 +151,7 @@ void Overlay::Draw(CanvasWrapper& canvas, const OverlayData& data)
 
 	for (const OverlayPanel& panel : panels)
 	{
-		if (!*panel.on)
+		if (!*panel.on || (!*enabled && panel.id != "paused"))
 			continue;
 
 		const float scale = resolutionScale * *panel.size;

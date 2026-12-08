@@ -11,11 +11,11 @@
 namespace walldash
 {
 	// The settings that decide whether a finished attempt is saved to the CSV.
+	// Showing or hiding the overlay is deliberately not one of them.
 	struct SaveSettings
 	{
 		bool attemptLog = true;   // walldash_attempt_log
 		bool paused = false;      // walldash_logging_paused
-		bool overlayShown = true; // walldash_overlay_on
 		bool skipFast = false;    // walldash_fast_skip_csv
 		float fastSpeed = 2100.f; // walldash_fast_speed
 	};
