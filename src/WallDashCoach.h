@@ -3,6 +3,7 @@
 #include "bakkesmod/plugin/bakkesmodplugin.h"
 #include "bakkesmod/plugin/PluginSettingsWindow.h"
 #include "core/AttemptCsv.h"
+#include "core/AttemptLogger.h"
 #include "core/AttemptTracker.h"
 #include "overlay/Overlay.h"
 #include "version.h"
@@ -19,7 +20,8 @@ constexpr auto plugin_version = stringify(VERSION_MAJOR) "." stringify(VERSION_M
 
 // Connects the game to the attempt logic in src/core: reads the car on every
 // physics tick, forwards the jump events, and reports each finished attempt to
-// the overlay, the attempt CSV and optionally the console.
+// the session stats, the logger (attempt CSV and debug log), optionally the
+// console, and the overlay, which only reads that state and draws it.
 class WallDashCoach : public BakkesMod::Plugin::BakkesModPlugin, public BakkesMod::Plugin::PluginSettingsWindow
 {
 public:
@@ -40,7 +42,7 @@ private:
 	void LoadChainSampleCounts();
 	void RenderOverlay(CanvasWrapper canvas);
 	walldash::StatsOptions CurrentStatsOptions() const;
-	bool ShouldLogAttempt(const walldash::AttemptResult& attempt) const;
+	walldash::SaveSettings CurrentSaveSettings() const;
 
 	// Deadzone and sensitivity values. They rarely change, so they are read
 	// once a second instead of on every tick.
@@ -75,8 +77,6 @@ private:
 	void WriteDebugRow(const std::string& kind, CarWrapper& car, const ControllerInput& input, float now);
 	bool OpenDebugLog();
 	void CloseDebugLog();
-	void WriteAttemptRow(const walldash::AttemptResult& attempt);
-	std::filesystem::path AttemptFilePath();
 	void PrintStatus();
 
 	walldash::AttemptTracker tracker{ [this](const walldash::AttemptResult& attempt) { OnAttemptFinished(attempt); } };
@@ -102,13 +102,9 @@ private:
 
 	std::string sessionId;
 	int attemptCount = 0;
-	std::string attemptFileDate;
-	std::filesystem::path attemptFile;
 
-	std::ofstream debugLogFile;
-	std::string debugLogPath;
-	uint64_t debugRowsWritten = 0;
-	float nextFlushTime = -1.f;
+	// The attempt CSV and the debug log files.
+	walldash::AttemptLogger logger;
 
 	// How many SetVehicleInput calls landed on the same physics frame. Phase 0
 	// measured exactly one, and this column keeps checking it.

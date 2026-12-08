@@ -126,6 +126,8 @@ void WallDashCoach::onLoad()
 	speedWindowStart = std::chrono::steady_clock::now();
 	lastTickTime = speedWindowStart;
 
+	logger.Init(gameWrapper->GetDataFolder() / kDataFolderName, [](const std::string& message) { LOG("{}", message); });
+
 	RegisterCvars();
 
 	// Reading old attempt files must never stop the plugin from loading.
@@ -268,11 +270,15 @@ walldash::StatsOptions WallDashCoach::CurrentStatsOptions() const
 	return options;
 }
 
-bool WallDashCoach::ShouldLogAttempt(const AttemptResult& attempt) const
+walldash::SaveSettings WallDashCoach::CurrentSaveSettings() const
 {
-	if (!*attemptLogEnabled || *loggingPaused || !overlay.Enabled())
-		return false;
-	return !(*fastSkipCsv && walldash::IsFastDash(attempt, *fastSpeed));
+	walldash::SaveSettings save;
+	save.attemptLog = *attemptLogEnabled;
+	save.paused = *loggingPaused;
+	save.overlayShown = overlay.Enabled();
+	save.skipFast = *fastSkipCsv;
+	save.fastSpeed = *fastSpeed;
+	return save;
 }
 
 void WallDashCoach::ResetSessionStats()
@@ -561,71 +567,15 @@ void WallDashCoach::OnAttemptFinished(const AttemptResult& attempt)
 		LOG("WallDash: session: {}", stats.Summary(CurrentStatsOptions()));
 	}
 
-	if (ShouldLogAttempt(attempt))
+	if (walldash::ShouldSaveAttempt(CurrentSaveSettings(), attempt))
 	{
-		WriteAttemptRow(attempt);
+		logger.WriteAttempt(attempt, walldash::FormatLocalNow(walldash::kFileDateFormat),
+			walldash::FormatLocalNow(walldash::kCsvTimestampFormat), sessionId, attemptCount);
 
 		// Only attempts saved to a file count, so the number stays the same after a restart.
 		if (walldash::CountsTowardChainSample(attempt))
 			(attempt.wallSide == walldash::WallSide::Right ? chainSample.right : chainSample.left)++;
 	}
-}
-
-std::filesystem::path WallDashCoach::AttemptFilePath()
-{
-	namespace fs = std::filesystem;
-
-	const std::string date = walldash::FormatLocalNow(walldash::kFileDateFormat);
-	if (date == attemptFileDate && !attemptFile.empty())
-		return attemptFile;
-
-	const fs::path folder = gameWrapper->GetDataFolder() / kDataFolderName;
-	std::error_code error;
-	fs::create_directories(folder, error);
-	if (error)
-	{
-		LOG("Wall Dash Coach: could not create the data folder: {}", error.message());
-		return {};
-	}
-
-	// A file written with different columns is left alone, so one CSV never
-	// holds two layouts. This matters when a new version adds a column.
-	const std::string header = walldash::AttemptCsvHeader();
-	fs::path path = folder / std::format("attempts_{}.csv", date);
-	for (int suffix = 2; fs::exists(path, error); suffix++)
-	{
-		std::ifstream existing(path);
-		std::string firstLine;
-		std::getline(existing, firstLine);
-		if (firstLine == header)
-			break;
-		path = folder / std::format("attempts_{}_{}.csv", date, suffix);
-	}
-
-	attemptFileDate = date;
-	attemptFile = path;
-	return attemptFile;
-}
-
-void WallDashCoach::WriteAttemptRow(const AttemptResult& attempt)
-{
-	const std::filesystem::path path = AttemptFilePath();
-	if (path.empty())
-		return;
-
-	std::error_code error;
-	const bool isNew = !std::filesystem::exists(path, error);
-	std::ofstream file(path, std::ios::app);
-	if (!file.is_open())
-	{
-		LOG("Wall Dash Coach: could not write to {}", path.string());
-		return;
-	}
-	if (isNew)
-		file << walldash::AttemptCsvHeader() << '\n';
-
-	const std::string timestamp = walldash::FormatLocalNow(walldash::kCsvTimestampFormat);
-	file << walldash::AttemptCsvRow(attempt, timestamp, sessionId, attemptCount) << '\n';
 }
 
 void WallDashCoach::RefreshSettings(CarWrapper& car, float now)
@@ -649,7 +599,7 @@ void WallDashCoach::RefreshSettings(CarWrapper& car, float now)
 
 void WallDashCoach::WriteDebugRow(const std::string& kind, CarWrapper& car, const ControllerInput& input, float now)
 {
-	if (!debugLogFile.is_open() && !OpenDebugLog())
+	if (!logger.DebugLogOpen() && !OpenDebugLog())
 		return;
 
 	std::ostringstream row;
@@ -703,57 +653,20 @@ void WallDashCoach::WriteDebugRow(const std::string& kind, CarWrapper& car, cons
 	row << ',' << settings.gamepadDodgeThreshold << ',' << settings.gamepadControllerDeadzone << ',' << settings.gamepadAirControlSensitivity
 		<< ',' << settings.priDodgeThreshold << ',' << settings.componentDodgeThreshold << '\n';
 
-	debugLogFile << row.str();
-	debugRowsWritten++;
-
-	if (now >= nextFlushTime || now < nextFlushTime - 1.f)
-	{
-		debugLogFile.flush();
-		nextFlushTime = now + 1.f;
-	}
+	logger.WriteDebugRow(row.str(), now);
 }
 
 bool WallDashCoach::OpenDebugLog()
 {
-	if (debugLogFile.is_open())
+	if (logger.OpenDebugLog(walldash::FormatLocalNow(walldash::kDebugLogNameFormat), DebugLogHeader()))
 		return true;
-
-	namespace fs = std::filesystem;
-	const fs::path folder = gameWrapper->GetDataFolder() / kDataFolderName;
-	std::error_code error;
-	fs::create_directories(folder, error);
-	if (error)
-	{
-		LOG("Wall Dash Coach: could not create the log folder: {}", error.message());
-		*debugLogEnabled = false;
-		return false;
-	}
-
-	const fs::path path = folder / walldash::FormatLocalNow(walldash::kDebugLogNameFormat);
-	debugLogFile.open(path, std::ios::out | std::ios::trunc);
-	if (!debugLogFile.is_open())
-	{
-		LOG("Wall Dash Coach: could not open the log file: {}", path.string());
-		*debugLogEnabled = false;
-		return false;
-	}
-
-	debugLogPath = path.string();
-	debugRowsWritten = 0;
-	nextFlushTime = -1.f;
-	debugLogFile << DebugLogHeader() << '\n';
-	debugLogFile.flush();
-	LOG("Wall Dash Coach: logging to {}", debugLogPath);
-	return true;
+	*debugLogEnabled = false;
+	return false;
 }
 
 void WallDashCoach::CloseDebugLog()
 {
-	if (!debugLogFile.is_open())
-		return;
-	debugLogFile.flush();
-	debugLogFile.close();
-	LOG("Wall Dash Coach: log closed, {} rows in {}", debugRowsWritten, debugLogPath);
+	logger.CloseDebugLog();
 }
 
 void WallDashCoach::PrintStatus()
@@ -761,8 +674,9 @@ void WallDashCoach::PrintStatus()
 	LOG("Wall Dash Coach: session {}, {} attempts, game speed {:.2f}", sessionId, attemptCount, gameSpeed);
 	LOG("Wall Dash Coach: {}", stats.Summary(CurrentStatsOptions()));
 	LOG("Wall Dash Coach: attempt logging {}", !*attemptLogEnabled ? "off" : (*loggingPaused ? "paused" : (!overlay.Enabled() ? "stopped, overlay hidden" : "on")));
-	LOG("Wall Dash Coach: attempt file: {}", attemptFile.empty() ? "none yet" : attemptFile.string());
-	LOG("Wall Dash Coach: debug log {}, file: {}, rows: {}", *debugLogEnabled ? "on" : "off", debugLogPath.empty() ? "none" : debugLogPath, debugRowsWritten);
+	LOG("Wall Dash Coach: attempt file: {}", logger.AttemptFile().empty() ? "none yet" : logger.AttemptFile().string());
+	LOG("Wall Dash Coach: debug log {}, file: {}, rows: {}", *debugLogEnabled ? "on" : "off",
+		logger.DebugLogPath().empty() ? "none" : logger.DebugLogPath(), logger.DebugRowsWritten());
 	LOG("Wall Dash Coach: SetVehicleInput calls on the latest physics frame: {}", callsThisFrame);
 	for (const auto& [kind, count] : eventCounts)
 	{

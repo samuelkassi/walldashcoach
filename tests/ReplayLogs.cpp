@@ -2,14 +2,18 @@
 //
 //   ReplayLogs <debug_ticks.csv> [--speed 0.5] [--out attempts.csv] [--expect-left 6/12] [--expect-right 10/10]
 //              [--expect-diagnosis too_early=1]
+//   ReplayLogs --test-logger
 //
 // With --expect-*, exits non-zero when the counts differ, so it works as a test.
+// --test-logger checks the attempt CSV and debug log writing in a temp folder.
 
 #include "core/AttemptCsv.h"
+#include "core/AttemptLogger.h"
 #include "core/AttemptTracker.h"
 
 #include <algorithm>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <map>
@@ -81,10 +85,93 @@ namespace
 		std::cout << (ok ? "PASS " : "FAIL ") << side << " wall: expected " << expected << ", got " << actual << "\n";
 		return ok;
 	}
+
+	bool Check(const char* what, bool ok)
+	{
+		std::cout << (ok ? "PASS " : "FAIL ") << what << "\n";
+		return ok;
+	}
+
+	std::vector<std::string> ReadLines(const std::filesystem::path& path)
+	{
+		std::vector<std::string> lines;
+		std::ifstream in(path);
+		for (std::string line; std::getline(in, line);)
+			lines.push_back(line);
+		return lines;
+	}
+
+	// Checks the attempt CSV and debug log writing, and the save decision, in a
+	// scratch folder under the system temp folder.
+	int TestLogger()
+	{
+		namespace fs = std::filesystem;
+		const fs::path folder = fs::temp_directory_path() / "walldashcoach_logger_test";
+		std::error_code error;
+		fs::remove_all(folder, error);
+
+		std::vector<std::string> messages;
+		AttemptLogger logger;
+		logger.Init(folder, [&](const std::string& m) { messages.push_back(m); });
+
+		bool ok = true;
+		const std::string header = AttemptCsvHeader();
+		AttemptResult attempt;
+
+		// A new file gets the header, and later rows go under it.
+		ok &= Check("logger: first write succeeds", logger.WriteAttempt(attempt, "2026-01-01", "t1", "s", 1));
+		ok &= Check("logger: second write succeeds", logger.WriteAttempt(attempt, "2026-01-01", "t2", "s", 2));
+		const fs::path first = folder / "attempts_2026-01-01.csv";
+		const std::vector<std::string> firstLines = ReadLines(first);
+		ok &= Check("logger: file named by date", logger.AttemptFile() == first);
+		ok &= Check("logger: header plus 2 rows", firstLines.size() == 3 && firstLines[0] == header);
+		ok &= Check("logger: rows in order", firstLines.size() == 3 && firstLines[1].starts_with("t1,s,1,") && firstLines[2].starts_with("t2,s,2,"));
+
+		// A file with other columns is left alone, and rows go to the next suffix.
+		const std::string oldHeader = "timestamp,session_id,old_column";
+		{
+			std::ofstream old(folder / "attempts_2026-01-02.csv");
+			old << oldHeader << "\nx,y,z\n";
+		}
+		ok &= Check("logger: write after a date change succeeds", logger.WriteAttempt(attempt, "2026-01-02", "t3", "s", 3));
+		const std::vector<std::string> oldLines = ReadLines(folder / "attempts_2026-01-02.csv");
+		const std::vector<std::string> newLines = ReadLines(folder / "attempts_2026-01-02_2.csv");
+		ok &= Check("logger: file with other columns untouched", oldLines.size() == 2 && oldLines[0] == oldHeader);
+		ok &= Check("logger: row goes to the _2 file", logger.AttemptFile() == folder / "attempts_2026-01-02_2.csv"
+			&& newLines.size() == 2 && newLines[0] == header && newLines[1].starts_with("t3,s,3,"));
+
+		// The debug log.
+		ok &= Check("logger: debug log opens", logger.OpenDebugLog("debug_test.csv", "kind,value") && logger.DebugLogOpen());
+		logger.WriteDebugRow("tick,1\n", 0.f);
+		logger.WriteDebugRow("tick,2\n", 0.5f);
+		logger.CloseDebugLog();
+		const std::vector<std::string> debugLines = ReadLines(folder / "debug_test.csv");
+		ok &= Check("logger: debug log closed", !logger.DebugLogOpen());
+		ok &= Check("logger: debug log header plus 2 rows", logger.DebugRowsWritten() == 2
+			&& debugLines.size() == 3 && debugLines[0] == "kind,value" && debugLines[2] == "tick,2");
+		ok &= Check("logger: open and close reported", messages.size() == 2);
+
+		// The save decision.
+		SaveSettings save;
+		AttemptResult fast;
+		fast.speedFirstPress = 2200.f;
+		ok &= Check("save: default settings save", ShouldSaveAttempt(save, attempt));
+		ok &= Check("save: attempt log off does not save", !ShouldSaveAttempt({ .attemptLog = false }, attempt));
+		ok &= Check("save: paused does not save", !ShouldSaveAttempt({ .paused = true }, attempt));
+		ok &= Check("save: fast dash saved unless skipped", ShouldSaveAttempt(save, fast) && !ShouldSaveAttempt({ .skipFast = true }, fast));
+		ok &= Check("save: overlay hidden does not save (v1.1.2 behaviour)", !ShouldSaveAttempt({ .overlayShown = false }, attempt));
+
+		fs::remove_all(folder, error);
+		std::cout << (ok ? "Logger checks passed\n" : "Logger checks FAILED\n");
+		return ok ? 0 : 1;
+	}
 }
 
 int main(int argc, char** argv)
 {
+	if (argc == 2 && std::string(argv[1]) == "--test-logger")
+		return TestLogger();
+
 	if (argc == 4 && std::string(argv[1]) == "--anonymize")
 	{
 		std::ifstream in(argv[2]);

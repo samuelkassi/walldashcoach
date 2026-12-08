@@ -40,6 +40,7 @@
     <ClCompile Include="ReplayLogs.cpp" />
     <ClCompile Include="..\src\core\AttemptTracker.cpp" />
     <ClCompile Include="..\src\core\AttemptCsv.cpp" />
+    <ClCompile Include="..\src\core\AttemptLogger.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

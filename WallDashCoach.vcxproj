@@ -71,6 +71,9 @@
     <ClCompile Include="src\core\AttemptCsv.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="src\core\AttemptLogger.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="src\core\LocalTime.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
@@ -94,6 +97,7 @@
     <ClInclude Include="src\core\Attempt.h" />
     <ClInclude Include="src\core\AttemptTracker.h" />
     <ClInclude Include="src\core\AttemptCsv.h" />
+    <ClInclude Include="src\core\AttemptLogger.h" />
     <ClInclude Include="src\core\LocalTime.h" />
     <ClInclude Include="src\overlay\Overlay.h" />
     <ClInclude Include="third_party\imgui\imconfig.h" />
