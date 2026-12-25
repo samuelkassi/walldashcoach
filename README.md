@@ -51,21 +51,19 @@ Times are in game time, so at 50% speed the overlay also shows the real time you
 | Slow approach (`walldash_slow_speed`) | Below 1450 uu/s | Didn't stick |
 | Upward travel (`walldash_upward_angle`) | Above 15 degrees | Didn't stick |
 
-Everything can be changed in the settings window, including every band and each panel's position and size. Make and miss rules, hold bands, surface detection and logging are under Advanced.
+Use the settings window to adjust the bands and each panel’s position and size. Make and miss rules, hold bands, surface detection and logging are under Advanced.
 
 **Chain dashes** (off by default): shows your current and best chain and the speed lost between dashes. A chain continues while each dash is a make and the next jump comes within 1 second of landing. An optional counter under Advanced tracks how many chain dashes you have recorded per wall.
 
 **Fast dashes:** dashes faster than a speed you choose (2100 uu/s along the wall at the first press by default) can be shown separately in the session stats or left out of them, and can also be left out of the attempt CSV.
 
-**Hiding the overlay:** hiding the overlay only stops it being drawn. Attempts are still added to the session stats and saved to the CSV, so the numbers are up to date when you show it again.
+**Hiding the overlay:** hiding the overlay only stops it being drawn. Tracking, session stats and your CSV saving preferences stay active.
 
 **Pause logging:** a tickbox at the top of the settings window stops attempts being saved, without turning the plugin off. A yellow note on the overlay shows while it is on, even when the rest of the overlay is hidden, and it is always off when the game starts.
 
 **Buttons:** to show or hide the overlay, or pause and resume logging, from a button, bind `walldash_toggle_overlay` or `walldash_toggle_logging` in BakkesMod's Bindings tab. Each prints what it changed to the console.
 
 ![The overlay with the chain counter and speed lost between dashes showing](https://raw.githubusercontent.com/samuelkassi/walldashcoach/main/docs/images/overlay-chain.jpg)
-
-![The settings window with its sections collapsed](https://raw.githubusercontent.com/samuelkassi/walldashcoach/main/docs/images/settings.jpg)
 
 **Console commands** (F6):
 
@@ -75,7 +73,7 @@ Everything can be changed in the settings window, including every band and each 
 | `walldash_console_log 1` | Also prints each attempt to the console. |
 | `walldash_attempt_log 0` | Stops saving attempts to a file. On by default. |
 | `walldash_logging_paused 1` | Pauses saving attempts until set back to `0` or the game restarts. |
-| `walldash_toggle_overlay` | Shows or hides the overlay. Attempts are still tracked and saved while it is hidden. |
+| `walldash_toggle_overlay` | Shows or hides the overlay. Tracking and logging settings stay active while it is hidden. |
 | `walldash_toggle_logging` | Pauses or resumes saving attempts. |
 | `walldash_debug_log 1` | Starts a detailed per-tick log. Set to `0` to stop. |
 | `walldash_debug_status` | Prints session stats, log paths and how many times each game event fired. |
@@ -102,7 +100,7 @@ The updated bands draw on 9,797 normal-speed flat-wall dashes by one controller 
 
 - [What drives a make](https://github.com/samuelkassi/walldashcoach/blob/main/docs/CALIBRATION.md): flip angle, timing and speed.
 - [Chains](https://github.com/samuelkassi/walldashcoach/blob/main/docs/PHASE4_RESULTS.md): the turn before a dash, speed lost between dashes and reaching supersonic.
-- [The data](https://github.com/samuelkassi/walldashcoach/blob/main/data/README.md): every recorded attempt, without timestamps.
+- [The data](https://github.com/samuelkassi/walldashcoach/blob/main/data/README.md): 3,239 earlier development attempts, without timestamps. The larger sample used for the updated bands is separate.
 - `tools/`: the scripts behind those write-ups.
 
 Some findings so far: a flip angle of 50 to 60 degrees is the best all-round target, more forward flips gain more speed but make far less often, and a smaller turn between dashes keeps more speed. This is one player's data and shows patterns rather than proven causes.
@@ -129,6 +127,7 @@ The attempt logic in `src/core` does not depend on the BakkesMod SDK, so it can 
 msbuild tests\ReplayLogs.vcxproj -p:Configuration=Release -p:Platform=x64
 build\tests\ReplayLogs.exe tests\data\debug_ticks_50pct.csv --speed 0.5 --expect-left 6/12 --expect-right 10/10 --expect-diagnosis too_early=1
 build\tests\ReplayLogs.exe --test-factors
+build\tests\ReplayLogs.exe --test-logger
 build\tests\ReplayLogs.exe --compare "%APPDATA%\bakkesmod\bakkesmod\data\walldashcoach" --flat
 ```
 
