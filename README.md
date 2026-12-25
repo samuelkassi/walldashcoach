@@ -4,7 +4,7 @@ A BakkesMod plugin for Rocket League that measures your wall dash attempts in fr
 
 It trains the controlled two-press method: a short first jump off the wall, a flick of the stick, then a second jump that dodges the car back onto the wall. It works in freeplay only and does nothing in online matches. It is built for controllers.
 
-![The overlay after a make, with timing bars at the top and the stick display and speed gain at the bottom](docs/images/overlay-make.jpg)
+![The overlay after a make, with timing bars at the top and the stick display and speed gain at the bottom](https://raw.githubusercontent.com/samuelkassi/walldashcoach/main/docs/images/overlay-make.jpg)
 
 ## Getting started
 
@@ -25,7 +25,7 @@ The default view shows the timing bars, the verdict, the stick display and speed
 
 If you touched the wall but didn't stick, the verdict shows up to two things to try next. It compares press timing at your speed, first jump hold, flip angle, approach speed and upward travel. The further a value is past green, the higher it ranks. If everything was in range, you'll see "no single cause". These hints never change whether the dash counts as a make.
 
-![The overlay after a miss, reporting a flip angle of 44 degrees as too forward](docs/images/overlay-miss.jpg)
+![The overlay after a miss, reporting a flip angle of 44 degrees as too forward](https://raw.githubusercontent.com/samuelkassi/walldashcoach/main/docs/images/overlay-miss.jpg)
 
 **At the bottom:**
 
@@ -41,7 +41,7 @@ Times are in game time, so at 50% speed the overlay also shows the real time you
 
 ## Options
 
-**Upgrading from 1.2** keeps your saved bands. Use **Apply updated 1.3 bands** once to update only settings that still match the previous defaults. This includes any values you set back to those defaults yourself. The button disappears after use. All bands are tunable.
+**Upgrading from 1.2** keeps your saved bands. Use **Apply updated 1.3 bands** once to update only settings that still match the previous defaults. This includes any values you set back to those defaults yourself. The update skips changes that would put green above yellow and reports them in the console. The button disappears after use. All bands are tunable.
 
 | Setting | New default | Where to adjust it |
 |---|---|---|
@@ -63,9 +63,9 @@ Everything can be changed in the settings window, including every band and each 
 
 **Buttons:** to show or hide the overlay, or pause and resume logging, from a button, bind `walldash_toggle_overlay` or `walldash_toggle_logging` in BakkesMod's Bindings tab. Each prints what it changed to the console.
 
-![The overlay with the chain counter and speed lost between dashes showing](docs/images/overlay-chain.jpg)
+![The overlay with the chain counter and speed lost between dashes showing](https://raw.githubusercontent.com/samuelkassi/walldashcoach/main/docs/images/overlay-chain.jpg)
 
-![The settings window with its sections collapsed](docs/images/settings.jpg)
+![The settings window with its sections collapsed](https://raw.githubusercontent.com/samuelkassi/walldashcoach/main/docs/images/settings.jpg)
 
 **Console commands** (F6):
 
@@ -82,7 +82,7 @@ Everything can be changed in the settings window, including every band and each 
 
 ## Your data
 
-Each attempt is saved as one row in `<BakkesMod data folder>/walldashcoach/attempts_YYYY-MM-DD.csv`, which is easy to open in a spreadsheet or pandas. These files stay on your PC. **The plugin sends nothing anywhere.**
+Each attempt is saved as one row in `<BakkesMod data folder>/walldashcoach/attempts_YYYY-MM-DD.csv`, which is easy to open in a spreadsheet or pandas. If the previous file has different columns or ends with an interrupted row, logging continues in a numbered file such as `attempts_YYYY-MM-DD_2.csv`. These files stay on your PC. **The plugin sends nothing anywhere.**
 
 ### Sharing your data
 
@@ -92,7 +92,7 @@ This is optional and not in the settings window. If you would like to share your
 walldash_export_share_data
 ```
 
-It writes copies of your attempt files to `<BakkesMod data folder>/walldashcoach/share/`, with timestamps removed and session ids replaced by plain numbers. They still contain your inputs, car movement and controller deadzones. Sending them is entirely up to you. To share them or suggest tighter bands, message `samuelkassi` on Discord.
+Each export writes copies to a new numbered folder under `<BakkesMod data folder>/walldashcoach/share/`, with timestamps removed and session ids replaced by plain numbers. Check the console for the new folder and any skipped files. Share only CSVs from that folder. They still contain your inputs, car movement and controller deadzones. Sending them is entirely up to you. To share them or suggest tighter bands, message `samuelkassi` on Discord.
 
 **What happens to shared data:** please send the exported copies, not your original files. The only way they are used is to inform the plugin's default values for a successful wall dash, such as timing, speed and flip angle. They will not be published. I keep them until I have adjusted the defaults or for one month after you send them, whichever comes first, and then delete my copies.
 
@@ -100,9 +100,9 @@ It writes copies of your attempt files to `<BakkesMod data folder>/walldashcoach
 
 The updated bands draw on 9,797 normal-speed flat-wall dashes by one controller player without air roll. Tune them to your own inputs and approach speed.
 
-- [What drives a make](docs/CALIBRATION.md): flip angle, timing and speed.
-- [Chains](docs/PHASE4_RESULTS.md): the turn before a dash, speed lost between dashes and reaching supersonic.
-- [The data](data/README.md): every recorded attempt, without timestamps.
+- [What drives a make](https://github.com/samuelkassi/walldashcoach/blob/main/docs/CALIBRATION.md): flip angle, timing and speed.
+- [Chains](https://github.com/samuelkassi/walldashcoach/blob/main/docs/PHASE4_RESULTS.md): the turn before a dash, speed lost between dashes and reaching supersonic.
+- [The data](https://github.com/samuelkassi/walldashcoach/blob/main/data/README.md): every recorded attempt, without timestamps.
 - `tools/`: the scripts behind those write-ups.
 
 Some findings so far: a flip angle of 50 to 60 degrees is the best all-round target, more forward flips gain more speed but make far less often, and a smaller turn between dashes keeps more speed. This is one player's data and shows patterns rather than proven causes.
@@ -115,11 +115,13 @@ You need Windows, BakkesMod, and Visual Studio 2022 or its Build Tools with the 
 msbuild WallDashCoach.sln -p:Configuration=Release -p:Platform=x64
 ```
 
-The build finds the BakkesMod SDK through the registry key BakkesMod creates when installed. The post-build step copies the plugin into your BakkesMod plugins folder. Then press F6 in game and run `plugin load walldashcoach`.
+The build looks for the BakkesMod SDK in the registered installation and falls back to `%APPDATA%\bakkesmod\bakkesmod` if the key is missing. The post-build step copies the plugin into your BakkesMod plugins folder. Then press F6 in game and run `plugin load walldashcoach`.
 
 There are no external DLLs or downloads. A pre-build step, `update_version.ps1`, increases the build number in `version.h`.
 
 ### Testing without the game
+
+For the [tests](https://github.com/samuelkassi/walldashcoach/tree/main/tests) and [analysis tools](https://github.com/samuelkassi/walldashcoach/tree/main/tools), use the full repository. The plugin source zip only includes the files needed to build the DLL.
 
 The attempt logic in `src/core` does not depend on the BakkesMod SDK, so it can run on recorded logs. This replays a real 50% speed session and checks the make counts:
 
@@ -132,7 +134,7 @@ build\tests\ReplayLogs.exe --compare "%APPDATA%\bakkesmod\bakkesmod\data\walldas
 
 ## How it was built
 
-Development results are in [`docs/`](docs/): [Phase 0](docs/PHASE0_RESULTS.md) proved the measurements, [Phase 1](docs/PHASE1_RESULTS.md) added attempts, [Phase 2](docs/PHASE2_RESULTS.md) added the overlay, [Phase 3](docs/CALIBRATION.md) set the bands from data, and [Phase 4](docs/PHASE4_RESULTS.md) added chains.
+Development results are in [`docs/`](https://github.com/samuelkassi/walldashcoach/tree/main/docs/): [Phase 0](https://github.com/samuelkassi/walldashcoach/blob/main/docs/PHASE0_RESULTS.md) proved the measurements, [Phase 1](https://github.com/samuelkassi/walldashcoach/blob/main/docs/PHASE1_RESULTS.md) added attempts, [Phase 2](https://github.com/samuelkassi/walldashcoach/blob/main/docs/PHASE2_RESULTS.md) added the overlay, [Phase 3](https://github.com/samuelkassi/walldashcoach/blob/main/docs/CALIBRATION.md) set the bands from data, and [Phase 4](https://github.com/samuelkassi/walldashcoach/blob/main/docs/PHASE4_RESULTS.md) added chains.
 
 ## Credits
 

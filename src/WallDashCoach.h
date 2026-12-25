@@ -58,7 +58,7 @@ private:
 
 	void RegisterCvars();
 	void RegisterConfigCvar(const std::string& name, const std::string& defaultValue, const std::string& description,
-		std::function<void(walldash::AttemptConfig&, float)> apply);
+		std::function<void(walldash::AttemptConfig&, float)> apply, float angleLimit = 0.f);
 
 	void HookCarEvent(const std::string& eventName, const std::string& kind);
 	void HookComponentEvent(const std::string& eventName, const std::string& kind);

@@ -181,20 +181,32 @@ namespace walldash
 
 	int AnonymizeAttemptCsv(std::istream& in, std::ostream& out, std::map<std::string, int>& sessions)
 	{
-		const auto split = SplitCsvLine;
-
 		std::string line;
 		if (!std::getline(in, line))
-			return 0;
+			return -1;
+		if (line.starts_with("\xEF\xBB\xBF"))
+			line.erase(0, 3);
+		if (line.ends_with('\r'))
+			line.pop_back();
 
-		const std::vector<std::string> header = split(line);
+		// Only export recognised, unambiguous columns, including older subsets.
+		const auto known = SplitCsvLine(AttemptCsvHeader());
+		auto header = SplitCsvLine(line);
 		int timestampColumn = -1;
 		int sessionColumn = -1;
-		for (int i = 0; i < static_cast<int>(header.size()); i++)
+		for (int i = 0; i < static_cast<int>(header.size()); ++i)
 		{
-			if (header[i] == "timestamp") timestampColumn = i;
-			if (header[i] == "session_id") sessionColumn = i;
+			auto& name = header[i];
+			if (name.size() >= 2 && name.front() == '"' && name.back() == '"')
+				name = name.substr(1, name.size() - 2);
+			if (std::find(known.begin(), known.end(), name) == known.end()
+				|| std::find(header.begin(), header.begin() + i, name) != header.begin() + i)
+				return -1;
+			if (name == "timestamp") timestampColumn = i;
+			if (name == "session_id") sessionColumn = i;
 		}
+		if (timestampColumn < 0 || sessionColumn < 0)
+			return -1;
 
 		const auto writeRow = [&](const std::vector<std::string>& fields)
 			{
@@ -211,26 +223,21 @@ namespace walldash
 				out << '\n';
 			};
 
-		std::vector<std::string> newHeader = header;
-		if (sessionColumn >= 0)
-			newHeader[sessionColumn] = "session";
-		writeRow(newHeader);
+		header[sessionColumn] = "session";
+		writeRow(header);
 
 		int rows = 0;
 		while (std::getline(in, line))
 		{
-			std::vector<std::string> fields = split(line);
-			if (fields.size() != header.size())
+			auto fields = SplitCsvLine(line);
+			if (fields.size() != header.size() || std::count(line.begin(), line.end(), '"') % 2 != 0)
 				continue;
-			if (sessionColumn >= 0)
-			{
-				const auto inserted = sessions.try_emplace(fields[sessionColumn], static_cast<int>(sessions.size()) + 1);
-				fields[sessionColumn] = std::to_string(inserted.first->second);
-			}
+			const auto inserted = sessions.try_emplace(fields[sessionColumn], static_cast<int>(sessions.size()) + 1);
+			fields[sessionColumn] = std::to_string(inserted.first->second);
 			writeRow(fields);
 			rows++;
 		}
-		return rows;
+		return in.bad() || !out ? -1 : rows;
 	}
 
 	bool IsFastDash(const AttemptResult& a, float limit)

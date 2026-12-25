@@ -178,6 +178,8 @@ void Overlay::DrawRangeBar(CanvasWrapper& canvas, const std::string& text, float
 	{
 		const float left = std::clamp(band.min / maxValue, 0.f, 1.f);
 		const float right = std::clamp(band.max / maxValue, 0.f, 1.f);
+		if (right <= left)
+			continue;
 		LinearColor preview = band.color;
 		preview.A = kPreviewAlpha;
 		FillRect(canvas, Vector2F{ pos.X + left * size.X, pos.Y }, Vector2F{ (right - left) * size.X, size.Y }, preview);
@@ -241,8 +243,8 @@ void Overlay::DrawBars(CanvasWrapper& canvas, const OverlayPanel& panel, const O
 		};
 		holdBands = {
 			{ 0.f, c.holdGreenMs + slack, kGreen },
-			{ c.holdGreenMs + slack, c.holdMaxMs + slack, kYellow },
-			{ c.holdMaxMs + slack, inf, kRed },
+			{ c.holdGreenMs + slack, walldash::HoldRedStart(c), kYellow },
+			{ walldash::HoldRedStart(c), inf, kRed },
 		};
 	}
 
@@ -320,8 +322,10 @@ void Overlay::DrawStick(CanvasWrapper& canvas, const OverlayPanel& panel, const 
 			{
 				const float radians = 3.14159265f / 180.f;
 				canvas.SetColor(color);
-				for (float angle = fromDeg; angle < toDeg; angle += kSectorStepDeg)
+				const int count = walldash::FlipSectorSegments(fromDeg, toDeg);
+				for (int i = 0; i < count; ++i)
 				{
+					const float angle = fromDeg + i * kSectorStepDeg;
 					const float next = std::min(angle + kSectorStepDeg, toDeg);
 					const auto rimPoint = [&](float deg, float radius)
 						{

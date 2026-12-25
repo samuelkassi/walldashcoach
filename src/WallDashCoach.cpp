@@ -18,7 +18,12 @@
 #include <format>
 #include <sstream>
 
+// The SDK stores __FILE__ in the DLL. Keep the build machine's path private.
+#pragma push_macro("BAKKESMOD_STANDARD_PLUGIN_STUFF")
+#undef BAKKESMOD_STANDARD_PLUGIN_STUFF
+#define BAKKESMOD_STANDARD_PLUGIN_STUFF BAKKESMOD_PLUGIN_API_VERSION, "src/WallDashCoach.cpp"
 BAKKESMOD_PLUGIN(WallDashCoach, "Wall Dash Coach", plugin_version, PLUGINTYPE_FREEPLAY)
+#pragma pop_macro("BAKKESMOD_STANDARD_PLUGIN_STUFF")
 
 std::shared_ptr<CVarManagerWrapper> _globalCvarManager;
 
@@ -211,28 +216,52 @@ void WallDashCoach::onUnload()
 	CloseDebugLog();
 }
 
+namespace
+{
+	std::vector<std::filesystem::path> AttemptFiles(const std::filesystem::path& folder)
+	{
+		namespace fs = std::filesystem;
+		std::vector<fs::path> files;
+		std::error_code error;
+		for (fs::directory_iterator it(folder, error), end; !error && it != end; it.increment(error))
+		{
+			const auto& path = it->path();
+			if (!path.filename().native().starts_with(L"attempts_") || path.extension() != L".csv")
+				continue;
+			std::error_code statusError;
+			if (it->is_regular_file(statusError))
+				files.push_back(path);
+			else if (statusError)
+				LOG("Wall Dash Coach: could not inspect {}", walldash::DisplayPath(path));
+		}
+		if (error && error != std::errc::no_such_file_or_directory)
+			LOG("Wall Dash Coach: could not list all attempts: {}", error.message());
+		std::sort(files.begin(), files.end());
+		return files;
+	}
+}
+
 void WallDashCoach::ExportShareData()
 {
 	namespace fs = std::filesystem;
-	const fs::path folder = gameWrapper->GetDataFolder() / kDataFolderName;
-	const fs::path shareFolder = folder / "share";
-
-	std::error_code error;
-	std::vector<fs::path> sources;
-	for (const fs::directory_entry& entry : fs::directory_iterator(folder, error))
-	{
-		const std::string name = entry.path().filename().string();
-		if (name.starts_with("attempts_") && entry.path().extension() == ".csv")
-			sources.push_back(entry.path());
-	}
-	if (error || sources.empty())
+	const auto folder = gameWrapper->GetDataFolder() / kDataFolderName;
+	const auto sources = AttemptFiles(folder);
+	if (sources.empty())
 	{
 		LOG("Wall Dash Coach: no attempt files to export yet.");
 		return;
 	}
-	std::sort(sources.begin(), sources.end());
 
-	fs::create_directories(shareFolder, error);
+	std::error_code error;
+	const auto root = folder / "share";
+	fs::create_directories(root, error);
+	fs::path destination;
+	for (int n = 1; !error; ++n)
+	{
+		destination = root / std::format("export_{}", n);
+		if (fs::create_directory(destination, error))
+			break;
+	}
 	if (error)
 	{
 		LOG("Wall Dash Coach: could not create the share folder: {}", error.message());
@@ -242,30 +271,43 @@ void WallDashCoach::ExportShareData()
 	std::map<std::string, int> sessions;
 	int rows = 0;
 	int fileNumber = 0;
-	for (const fs::path& source : sources)
+	int skipped = 0;
+	for (const auto& source : sources)
 	{
 		std::ifstream in(source);
-		std::ofstream out(shareFolder / std::format("attempts_share_{}.csv", ++fileNumber), std::ios::trunc);
-		if (in.is_open() && out.is_open())
-			rows += walldash::AnonymizeAttemptCsv(in, out, sessions);
+		const auto target = destination / std::format("attempts_share_{}.csv", ++fileNumber);
+		auto temporary = target;
+		temporary += ".tmp";
+		std::ofstream out(temporary);
+		const int count = walldash::AnonymizeAttemptCsv(in, out, sessions);
+		out.close();
+		if (count >= 0 && out)
+		{
+			fs::rename(temporary, target, error);
+			if (!error)
+			{
+				rows += count;
+				continue;
+			}
+		}
+		++skipped;
+		fs::remove(temporary, error);
+		LOG("Wall Dash Coach: skipped {} due to an unsupported header or file error.", walldash::DisplayPath(source.filename()));
 	}
-
-	LOG("Wall Dash Coach: wrote {} attempts, without timestamps, to {}", rows, shareFolder.string());
-	LOG("Wall Dash Coach: nothing has been sent. Sharing these files is up to you, and the README explains how.");
+	LOG("Wall Dash Coach: exported {} attempts to {}. Skipped {} files.", rows, walldash::DisplayPath(destination), skipped);
+	LOG("Wall Dash Coach: nothing has been sent. Share only the CSVs in this new folder.");
 }
 
 void WallDashCoach::LoadChainSampleCounts()
 {
-	namespace fs = std::filesystem;
-	std::error_code error;
 	chainSample = walldash::ChainSampleCounts{};
-	for (const fs::directory_entry& entry : fs::directory_iterator(gameWrapper->GetDataFolder() / kDataFolderName, error))
+	for (const auto& path : AttemptFiles(gameWrapper->GetDataFolder() / kDataFolderName))
 	{
-		if (entry.path().filename().string().starts_with("attempts_") && entry.path().extension() == ".csv")
-		{
-			std::ifstream file(entry.path());
+		std::ifstream file(path);
+		if (file)
 			walldash::AddChainSampleFromCsv(file, chainSample);
-		}
+		else
+			LOG("Wall Dash Coach: could not read {}", walldash::DisplayPath(path));
 	}
 }
 
@@ -328,12 +370,19 @@ void WallDashCoach::ResetSettingsToDefaults()
 }
 
 void WallDashCoach::RegisterConfigCvar(const std::string& name, const std::string& defaultValue, const std::string& description,
-	std::function<void(walldash::AttemptConfig&, float)> apply)
+	std::function<void(walldash::AttemptConfig&, float)> apply, float angleLimit)
 {
-	CVarWrapper cvar = cvarManager->registerCvar(name, defaultValue, description);
+	const bool bounded = angleLimit > 0.f;
+	CVarWrapper cvar = cvarManager->registerCvar(name, defaultValue, description, true, bounded, 0.f, bounded, angleLimit);
 	resettableCvars.push_back(name);
-	const auto update = [this, apply](float value)
+	const auto update = [this, apply, angleLimit](float value)
 		{
+			if (angleLimit > 0.f)
+			{
+				if (!std::isfinite(value))
+					return;
+				value = std::clamp(value, 0.f, angleLimit);
+			}
 			walldash::AttemptConfig config = tracker.GetConfig();
 			apply(config, value);
 			tracker.SetConfig(config);
@@ -392,13 +441,13 @@ void WallDashCoach::RegisterCvars()
 		[secondsToTicks](AttemptConfig& c, float v) { c.prepressWindowTicks = secondsToTicks(v); });
 
 	RegisterConfigCvar("walldash_flip_yellow_min", "45", "Flip angle below this is too forward, a miss reason",
-		[](AttemptConfig& c, float v) { c.flipYellowMin = v; });
+		[](AttemptConfig& c, float v) { c.flipYellowMin = v; }, 90.f);
 	RegisterConfigCvar("walldash_flip_green_min", "50", "Flip angle from here is in the green band",
-		[](AttemptConfig& c, float v) { c.flipGreenMin = v; });
+		[](AttemptConfig& c, float v) { c.flipGreenMin = v; }, 90.f);
 	RegisterConfigCvar("walldash_flip_green_max", std::format("{:.0f}", defaults.flipGreenMax), "Flip angle up to here is in the green band",
-		[](AttemptConfig& c, float v) { c.flipGreenMax = v; });
+		[](AttemptConfig& c, float v) { c.flipGreenMax = v; }, 90.f);
 	RegisterConfigCvar("walldash_flip_yellow_max", std::format("{:.0f}", defaults.flipYellowMax), "Flip angle above this is too sideways, a miss reason",
-		[](AttemptConfig& c, float v) { c.flipYellowMax = v; });
+		[](AttemptConfig& c, float v) { c.flipYellowMax = v; }, 120.f);
 
 	RegisterConfigCvar("walldash_slow_speed", std::format("{:.0f}", defaults.slowSpeed), "Flag slower approaches when a dash doesn't stick",
 		[](AttemptConfig& c, float v) { c.slowSpeed = v; });
@@ -543,7 +592,10 @@ void WallDashCoach::OnVehicleInput(CarWrapper car, const ControllerInput& input)
 	if (!IsLocalCarInFreeplay(car))
 		return;
 
-	const int frame = gameWrapper->GetEngine().GetPhysicsFrame();
+	auto engine = gameWrapper->GetEngine();
+	if (engine.IsNull())
+		return;
+	const int frame = engine.GetPhysicsFrame();
 	callsThisFrame = (frame == lastPhysicsFrame) ? callsThisFrame + 1 : 1;
 	lastPhysicsFrame = frame;
 	eventCounts["tick"]++;
@@ -601,11 +653,11 @@ void WallDashCoach::OnAttemptFinished(const AttemptResult& attempt)
 
 	if (walldash::ShouldSaveAttempt(CurrentSaveSettings(), attempt))
 	{
-		logger.WriteAttempt(attempt, walldash::FormatLocalNow(walldash::kFileDateFormat),
+		const bool saved = logger.WriteAttempt(attempt, walldash::FormatLocalNow(walldash::kFileDateFormat),
 			walldash::FormatLocalNow(walldash::kCsvTimestampFormat), sessionId, attemptCount);
 
 		// Only attempts saved to a file count, so the number stays the same after a restart.
-		if (walldash::CountsTowardChainSample(attempt))
+		if (saved && walldash::CountsTowardChainSample(attempt))
 			(attempt.wallSide == walldash::WallSide::Right ? chainSample.right : chainSample.left)++;
 	}
 }
@@ -634,8 +686,11 @@ void WallDashCoach::WriteDebugRow(const std::string& kind, CarWrapper& car, cons
 	if (!logger.DebugLogOpen() && !OpenDebugLog())
 		return;
 
+	auto engine = gameWrapper->GetEngine();
+	if (engine.IsNull())
+		return;
 	std::ostringstream row;
-	row << kind << ',' << gameWrapper->GetEngine().GetPhysicsFrame() << ',' << callsThisFrame << ','
+	row << kind << ',' << engine.GetPhysicsFrame() << ',' << callsThisFrame << ','
 		<< std::format("{:.5f}", now) << ','
 		<< input.Throttle << ',' << input.Steer << ',' << input.Pitch << ',' << input.Yaw << ',' << input.Roll << ','
 		<< input.DodgeForward << ',' << input.DodgeStrafe << ','
@@ -666,21 +721,27 @@ void WallDashCoach::WriteDebugRow(const std::string& kind, CarWrapper& car, cons
 	AppendVector(row, dodge.IsNull() ? Vector(0.f) : dodge.GetDodgeDirection());
 	AppendVector(row, dodge.IsNull() ? Vector(0.f) : dodge.GetDodgeTorque());
 
-	ArrayWrapper<WheelWrapper> wheels = car.GetVehicleSim().GetWheels();
-	const int wheelCount = wheels.Count();
-	for (int i = 0; i < kWheelCount; i++)
+	auto sim = car.GetVehicleSim();
+	int written = 0;
+	if (!sim.IsNull())
 	{
-		if (i < wheelCount)
+		auto wheels = sim.GetWheels();
+		const int count = wheels.IsNull() ? 0 : std::min(kWheelCount, wheels.Count());
+		for (; written < count; ++written)
 		{
-			const WheelContactData contact = wheels.Get(i).GetContact();
+			auto wheel = wheels.Get(written);
+			if (wheel.IsNull())
+			{
+				row << ",-1,0,0,0";
+				continue;
+			}
+			const WheelContactData contact = wheel.GetContact();
 			row << ',' << contact.bHasContactWithWorldGeometry;
 			AppendVector(row, contact.Normal);
 		}
-		else
-		{
-			row << ",-1,0,0,0";
-		}
 	}
+	for (; written < kWheelCount; ++written)
+		row << ",-1,0,0,0";
 
 	row << ',' << settings.gamepadDodgeThreshold << ',' << settings.gamepadControllerDeadzone << ',' << settings.gamepadAirControlSensitivity
 		<< ',' << settings.priDodgeThreshold << ',' << settings.componentDodgeThreshold << '\n';
@@ -707,7 +768,7 @@ void WallDashCoach::PrintStatus()
 	LOG("Wall Dash Coach: {}", stats.Summary(CurrentStatsOptions()));
 	LOG("Wall Dash Coach: overlay {}", overlay.Enabled() ? "shown" : "hidden");
 	LOG("Wall Dash Coach: attempt logging {}", !*attemptLogEnabled ? "off" : (*loggingPaused ? "paused" : "on"));
-	LOG("Wall Dash Coach: attempt file: {}", logger.AttemptFile().empty() ? "none yet" : logger.AttemptFile().string());
+	LOG("Wall Dash Coach: attempt file: {}", logger.AttemptFile().empty() ? "none yet" : walldash::DisplayPath(logger.AttemptFile()));
 	LOG("Wall Dash Coach: debug log {}, file: {}, rows: {}", *debugLogEnabled ? "on" : "off",
 		logger.DebugLogPath().empty() ? "none" : logger.DebugLogPath(), logger.DebugRowsWritten());
 	LOG("Wall Dash Coach: SetVehicleInput calls on the latest physics frame: {}", callsThisFrame);

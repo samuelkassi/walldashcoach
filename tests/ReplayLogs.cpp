@@ -115,6 +115,14 @@ namespace
 			ok &= Check(label, a.diagnosis == diagnosis && a.missFactors == factors
 				&& row.size() == SplitCsvLine(AttemptCsvHeader()).size() && row.back() == factors);
 		};
+		ok &= Check("bands: protect custom neighbours", !CanUpdateBand(75, 75, 67, 70, 200)
+			&& !CanUpdateBand(70, 70, 80, 50, 75) && !CanUpdateBand(117, 117, 108, 110, 200));
+		ok &= Check("bands: migrate only defaults", CanUpdateBand(117, 117, 108, 108, 200)
+			&& !CanUpdateBand(116, 117, 108, 100, 200));
+		ok &= Check("bounded sectors", FlipSectorSegments(50, 80) == 10 && FlipSectorSegments(0, 120) == 40
+			&& FlipSectorSegments(0, 1e9f) == 0 && FlipSectorSegments(kNotMeasured, 90) == 0);
+		ok &= Check("disabled hold has no red zone", HoldRedStart(config) == 67.5f
+			&& HoldRedStart(AttemptConfig{ .holdMaxMs = 0.f }) > 1000.f);
 		ok &= Check("CSV ends with miss_factors", AttemptCsvHeader().ends_with(",stick_path,miss_factors"));
 		expect("all on green limits including 108.33 ms", "");
 		ok &= Check("plain message", a.diagnosisText == "Didn't stick (2 wheels), no single cause");
@@ -223,6 +231,42 @@ namespace
 		ok &= Check("logger: open and close reported", messages.size() == 2);
 
 		// The save decision.
+		const auto exported = [](const std::string& header, const std::string& row) {
+			std::istringstream in(header + "\n" + row + "\n");
+			std::ostringstream out;
+			std::map<std::string, int> sessions;
+			AnonymizeAttemptCsv(in, out, sessions);
+			return out.str();
+		};
+		for (const std::string& h : {"timestamp,session_id,result", "\xEF\xBB\xBFtimestamp,session_id,result", "\"timestamp\",\"session_id\",\"result\""})
+			ok &= Check("share: remove identifiers", exported(h, "private,secret,make") == "session,result\n1,make\n");
+		for (const std::string& h : {"timestamp,result", "session_id,result", "timestamp,session_id,timestamp", "timestamp,session_id,session_id", "timestamp;session_id;result"})
+			ok &= Check("share: reject ambiguous header", exported(h, "private,secret,make").empty());
+
+		ok &= Check("share: preserve quoted details and factor order",
+			exported("session_id,diagnosis_text,timestamp,miss_factors", "secret,\"one, two\",private,press;hold")
+				== "session,diagnosis_text,miss_factors\n1,\"one, two\",press;hold\n");
+		const auto damaged = logger.AttemptFile();
+		std::ofstream(damaged, std::ios::app) << "partial";
+		ok &= Check("logger: interrupted file preserved", logger.WriteAttempt(attempt, "2026-01-02", "t4", "s", 4)
+			&& logger.AttemptFile() != damaged && ReadLines(damaged).back() == "partial");
+		const auto replaced = logger.AttemptFile();
+		std::ofstream(replaced) << "different\n";
+		ok &= Check("logger: recheck replaced header", logger.WriteAttempt(attempt, "2026-01-02", "t5", "s", 5)
+			&& logger.AttemptFile() != replaced && ReadLines(replaced).size() == 1);
+		const auto readOnly = logger.AttemptFile();
+		fs::permissions(readOnly, fs::perms::owner_read, fs::perm_options::replace);
+		ok &= Check("logger: report failed append", !logger.WriteAttempt(attempt, "2026-01-02", "t6", "s", 6)
+			&& ReadLines(readOnly).size() == 2 && messages.size() == 3);
+		fs::permissions(readOnly, fs::perms::owner_write, fs::perm_options::add);
+		AttemptLogger unicode;
+		unicode.Init(folder / L"\u65e5\u672c", {});
+		ok &= Check("logger: Unicode paths", unicode.WriteAttempt(attempt, "2026-01-03", "t", "s", 1)
+			&& DisplayPath(unicode.AttemptFile()).find("\xE6\x97\xA5") != std::string::npos);
+		AttemptLogger blocked;
+		blocked.Init(first, {});
+		ok &= Check("logger: blocked folder", !blocked.WriteAttempt(attempt, "2026-01-03", "t", "s", 1));
+
 		SaveSettings save;
 		AttemptResult fast;
 		fast.speedFirstPress = 2200.f;
@@ -250,9 +294,16 @@ int main(int argc, char** argv)
 	if (argc == 4 && std::string(argv[1]) == "--anonymize")
 	{
 		std::ifstream in(argv[2]);
+		std::error_code error;
+		if (!in || std::filesystem::equivalent(argv[2], argv[3], error))
+			return 1;
 		std::ofstream out(argv[3], std::ios::trunc);
 		std::map<std::string, int> sessions;
-		std::cout << AnonymizeAttemptCsv(in, out, sessions) << " rows, " << sessions.size() << " sessions\n";
+		const int rows = AnonymizeAttemptCsv(in, out, sessions);
+		out.close();
+		if (rows < 0 || !out)
+			return 1;
+		std::cout << rows << " rows, " << sessions.size() << " sessions\n";
 		return 0;
 	}
 

@@ -6,7 +6,7 @@ This project is MIT licensed. Nothing under a licence that conflicts with that m
 
 - **BakkesMod SDK**: headers and `pluginsdk.lib`, from your BakkesMod install. Not included in this repository.
 - **Dear ImGui** v1.75 (MIT, Omar Cornut, https://github.com/ocornut/imgui): the core files in `third_party/imgui/`, with its licence alongside. Includes the stb headers it depends on (Sean Barrett, MIT or public domain). This copy came by way of BakkesmodPluginTemplate, without the template's add-ons. It needs to stay compatible with the version BakkesMod itself uses.
-- **BakkesmodPluginTemplate** (Martinii89, https://github.com/Martinii89/BakkesmodPluginTemplate, no licence listed): `BakkesMod.props` and the general project layout come from it. To be reviewed before release. Early commits in this repository also contain its `logging.h`, `update_version.ps1` and `resource.h`, which have since been replaced or removed.
+- **BakkesmodPluginTemplate** (Martinii89, https://github.com/Martinii89/BakkesmodPluginTemplate, no licence listed): the original project layout came from this template. The 1.3 source package uses project-specific SDK discovery and build settings in WallDashCoach.vcxproj. The template property sheet has been removed. Historical commits contain the former property sheet and earlier template files.
 
 ## Read for reference, nothing copied
 

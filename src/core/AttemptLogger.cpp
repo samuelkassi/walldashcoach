@@ -7,6 +7,19 @@
 
 namespace walldash
 {
+	std::string DisplayPath(const std::filesystem::path& path)
+	{
+		try
+		{
+			const auto bytes = path.u8string();
+			return std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+		}
+		catch (const std::exception&)
+		{
+			return "(path unavailable)";
+		}
+	}
+
 	bool ShouldSaveAttempt(const SaveSettings& settings, const AttemptResult& attempt)
 	{
 		if (!settings.attemptLog || settings.paused)
@@ -26,12 +39,9 @@ namespace walldash
 			report(message);
 	}
 
-	std::filesystem::path AttemptLogger::AttemptFilePath(const std::string& date)
+	std::filesystem::path AttemptLogger::AttemptFilePath(const std::string& date, bool& isNew)
 	{
 		namespace fs = std::filesystem;
-
-		if (date == attemptFileDate && !attemptFile.empty())
-			return attemptFile;
 
 		std::error_code error;
 		fs::create_directories(folder, error);
@@ -41,44 +51,61 @@ namespace walldash
 			return {};
 		}
 
-		// A file written with different columns is left alone, so one CSV never
-		// holds two layouts. This matters when a new version adds a column.
-		const std::string header = AttemptCsvHeader();
+		// Check each time. The daily file may have been replaced or interrupted.
+		static const std::string header = AttemptCsvHeader();
 		fs::path path = folder / std::format("attempts_{}.csv", date);
-		for (int suffix = 2; fs::exists(path, error); suffix++)
+		for (int suffix = 2; ; ++suffix)
 		{
-			std::ifstream existing(path);
+			isNew = !fs::exists(path, error);
+			if (error)
+			{
+				Say(std::format("Wall Dash Coach: cannot check {}: {}", DisplayPath(path), error.message()));
+				return {};
+			}
+			if (isNew)
+				return path;
+			std::ifstream existing(path, std::ios::binary);
+			if (!existing)
+			{
+				Say(std::format("Wall Dash Coach: cannot inspect {}", DisplayPath(path)));
+				return {};
+			}
 			std::string firstLine;
 			std::getline(existing, firstLine);
-			if (firstLine == header)
-				break;
+			if (firstLine.ends_with('\r'))
+				firstLine.pop_back();
+			if (firstLine == header && existing.seekg(-1, std::ios::end) && existing.get() == '\n')
+				return path;
 			path = folder / std::format("attempts_{}_{}.csv", date, suffix);
 		}
-
-		attemptFileDate = date;
-		attemptFile = path;
-		return attemptFile;
 	}
 
 	bool AttemptLogger::WriteAttempt(const AttemptResult& attempt, const std::string& date, const std::string& timestamp,
 		const std::string& sessionId, int attemptId)
 	{
-		const std::filesystem::path path = AttemptFilePath(date);
+		bool isNew = false;
+		const auto path = AttemptFilePath(date, isNew);
 		if (path.empty())
 			return false;
 
-		std::error_code error;
-		const bool isNew = !std::filesystem::exists(path, error);
 		std::ofstream file(path, std::ios::app);
 		if (!file.is_open())
 		{
-			Say(std::format("Wall Dash Coach: could not write to {}", path.string()));
+			Say(std::format("Wall Dash Coach: could not write to {}", DisplayPath(path)));
 			return false;
 		}
 		if (isNew)
 			file << AttemptCsvHeader() << '\n';
 
 		file << AttemptCsvRow(attempt, timestamp, sessionId, attemptId) << '\n';
+		file.flush();
+		file.close();
+		if (!file)
+		{
+			Say(std::format("Wall Dash Coach: failed to save attempt to {}", DisplayPath(path)));
+			return false;
+		}
+		attemptFile = path;
 		return true;
 	}
 
@@ -100,11 +127,11 @@ namespace walldash
 		debugLogFile.open(path, std::ios::out | std::ios::trunc);
 		if (!debugLogFile.is_open())
 		{
-			Say(std::format("Wall Dash Coach: could not open the log file: {}", path.string()));
+			Say(std::format("Wall Dash Coach: could not open the log file: {}", DisplayPath(path)));
 			return false;
 		}
 
-		debugLogPath = path.string();
+		debugLogPath = DisplayPath(path);
 		debugRowsWritten = 0;
 		nextFlushTime = -1.f;
 		debugLogFile << header << '\n';

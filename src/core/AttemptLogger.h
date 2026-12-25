@@ -20,6 +20,7 @@ namespace walldash
 		float fastSpeed = 2100.f; // walldash_fast_speed
 	};
 
+	std::string DisplayPath(const std::filesystem::path& path);
 	bool ShouldSaveAttempt(const SaveSettings& settings, const AttemptResult& attempt);
 
 	// Writes the attempt CSV and the per-tick debug log into one folder. It does
@@ -51,13 +52,12 @@ namespace walldash
 		uint64_t DebugRowsWritten() const { return debugRowsWritten; }
 
 	private:
-		std::filesystem::path AttemptFilePath(const std::string& date);
+		std::filesystem::path AttemptFilePath(const std::string& date, bool& isNew);
 		void Say(const std::string& message) const;
 
 		std::filesystem::path folder;
 		Report report;
 
-		std::string attemptFileDate;
 		std::filesystem::path attemptFile;
 
 		std::ofstream debugLogFile;

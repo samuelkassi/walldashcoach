@@ -133,6 +133,24 @@ namespace walldash
 		}
 	};
 
+	// Only migrate a matching old default if its new value fits the other saved limits.
+	inline bool CanUpdateBand(float current, float previous, float replacement, float lower, float upper)
+	{
+		return current == previous && replacement >= lower && replacement <= upper;
+	}
+
+	inline float HoldRedStart(const AttemptConfig& config)
+	{
+		return config.holdMaxMs > 0.f ? config.holdMaxMs + kBandSlackMs : std::numeric_limits<float>::max();
+	}
+
+	inline int FlipSectorSegments(float from, float to)
+	{
+		if (!std::isfinite(from) || !std::isfinite(to) || from < 0.f || to > 120.f || to <= from)
+			return 0;
+		return static_cast<int>(std::ceil((to - from) / 3.f));
+	}
+
 	struct StickPoint
 	{
 		float pitch = 0.f;

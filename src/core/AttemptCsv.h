@@ -18,7 +18,7 @@ namespace walldash
 
 	// Copies an attempt CSV with the timestamp column removed and session ids,
 	// which contain the date and time, replaced by plain numbers. Pass the same
-	// map for every file so sessions stay numbered in order. Returns rows written.
+	// map for every file so sessions stay numbered in order. Returns rows written or -1 on an unsafe header or I/O failure.
 	int AnonymizeAttemptCsv(std::istream& in, std::ostream& out, std::map<std::string, int>& sessions);
 
 	// Progress toward a sample of chain dashes: follow-up dashes on flat walls at

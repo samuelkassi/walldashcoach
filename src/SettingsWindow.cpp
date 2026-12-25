@@ -50,11 +50,19 @@ void WallDashCoach::RenderSettings()
 
 	// Saved values can be deliberate even when they match an old default.
 	// Recheck each value on the game thread before updating it.
-	static const struct { const char* name; float oldValue; } bands[] = {
-		{ "walldash_press_yellow_ms_1", 117.f },
-		{ "walldash_hold_max_ms", 75.f },
-		{ "walldash_flip_green_max", 70.f },
-		{ "walldash_flip_yellow_max", 85.f },
+	const walldash::AttemptConfig defaults;
+	const struct BandUpdate
+	{
+		const char* name;
+		float oldValue;
+		float replacement;
+		const char* lower;
+		const char* upper;
+	} bands[] = {
+		{ "walldash_press_yellow_ms_1", 117.f, defaults.pressBands[0].yellowMs, "walldash_press_green_ms_1", nullptr },
+		{ "walldash_hold_max_ms", 75.f, defaults.holdMaxMs, "walldash_hold_green_ms", nullptr },
+		{ "walldash_flip_yellow_max", 85.f, defaults.flipYellowMax, "walldash_flip_green_max", nullptr },
+		{ "walldash_flip_green_max", 70.f, defaults.flipGreenMax, "walldash_flip_green_min", "walldash_flip_yellow_max" },
 	};
 	auto applied = cvarManager->getCvar("walldash_bands_130_applied");
 	if (!applied.IsNull() && !applied.getBoolValue())
@@ -64,16 +72,29 @@ void WallDashCoach::RenderSettings()
 			auto value = cvarManager->getCvar(band.name);
 			if (value.IsNull() || value.getFloatValue() != band.oldValue)
 				continue;
-			ImGui::TextWrapped("Only matching values change. Under 1300 uu/s, yellow goes from 117 to 108 ms. Hold goes from 75 to 67 ms. Flip limits go from 70/85 to 80/90 degrees.");
+			ImGui::TextWrapped("Only matching values change. Updates that conflict with your other bands are skipped. Under 1300 uu/s, yellow goes from 117 to 108 ms. Hold goes from 75 to 67 ms. Flip limits go from 70/85 to 80/90 degrees.");
 			if (ImGui::Button("Apply updated 1.3 bands"))
-				gameWrapper->Execute([manager = cvarManager, applied](GameWrapper*) mutable {
+				gameWrapper->Execute([manager = cvarManager, applied, bands](GameWrapper*) mutable {
 					if (applied.getBoolValue())
 						return;
 					for (const auto& entry : bands)
 					{
 						auto current = manager->getCvar(entry.name);
-						if (!current.IsNull() && current.getFloatValue() == entry.oldValue)
-							current.ResetToDefault();
+						auto lower = manager->getCvar(entry.lower);
+						if (current.IsNull() || lower.IsNull() || current.getFloatValue() != entry.oldValue)
+							continue;
+						float upper = 200.f;
+						if (entry.upper)
+						{
+							auto limit = manager->getCvar(entry.upper);
+							if (limit.IsNull())
+								continue;
+							upper = limit.getFloatValue();
+						}
+						if (walldash::CanUpdateBand(current.getFloatValue(), entry.oldValue, entry.replacement, lower.getFloatValue(), upper))
+							current.setValue(entry.replacement);
+						else
+							LOG("Wall Dash Coach: kept {} to avoid conflicting bands.", entry.name);
 					}
 					applied.setValue(1);
 				});
