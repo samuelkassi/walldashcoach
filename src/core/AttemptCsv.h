@@ -9,6 +9,8 @@
 
 namespace walldash
 {
+	std::vector<std::string> SplitCsvLine(const std::string& line);
+
 	// One header line, snake_case names, no units in values. A value that was
 	// not measured is left blank, which pandas reads as NaN.
 	std::string AttemptCsvHeader();

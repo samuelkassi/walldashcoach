@@ -7,6 +7,9 @@
 
 namespace walldash
 {
+	// Only updates diagnosis fields, leaving the recorded result intact.
+	void Diagnose(AttemptResult& attempt, const AttemptConfig& config);
+
 	struct ChainStatus
 	{
 		int current = 0; // Makes in a row in the chain still going.
@@ -54,7 +57,6 @@ namespace walldash
 		void ClearSecondPressMeasurements();
 		void RecordSecondPress(SecondPress result);
 		void Finish();
-		void Diagnose();
 		float SpeedInWallPlane(const TickSample& sample) const;
 		void MeasurePrepress(const TickSample& sample);
 		void BeginChainEntry();

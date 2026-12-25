@@ -3,6 +3,8 @@
 //   ReplayLogs <debug_ticks.csv> [--speed 0.5] [--out attempts.csv] [--expect-left 6/12] [--expect-right 10/10]
 //              [--expect-diagnosis too_early=1]
 //   ReplayLogs --test-logger
+//   ReplayLogs --test-factors
+//   ReplayLogs --compare <attempt CSV or folder> [--flat]
 //
 // With --expect-*, exits non-zero when the counts differ, so it works as a test.
 // --test-logger checks the attempt CSV and debug log writing in a temp folder.
@@ -22,6 +24,8 @@
 #include <vector>
 
 using namespace walldash;
+
+int CompareDiagnoses(const std::filesystem::path& path, bool flat);
 
 namespace
 {
@@ -90,6 +94,73 @@ namespace
 	{
 		std::cout << (ok ? "PASS " : "FAIL ") << what << "\n";
 		return ok;
+	}
+
+	int TestFactors()
+	{
+		AttemptConfig config;
+		AttemptResult a;
+		a.secondPress = SecondPress::Dodge;
+		a.firstTouchTicks = 3;
+		a.maxWheels = 2;
+		a.speedFirstPress = 1450;
+		a.travelAngleDeg = 15;
+		a.flipAngleDeg = 50;
+		a.pressToPressTicks = 13;
+		a.holdTicks = 6;
+		bool ok = true;
+		auto expect = [&](const char* label, const std::string& factors, Diagnosis diagnosis = Diagnosis::Scraped) {
+			Diagnose(a, config);
+			const auto row = SplitCsvLine(AttemptCsvRow(a, "t", "s", 1));
+			ok &= Check(label, a.diagnosis == diagnosis && a.missFactors == factors
+				&& row.size() == SplitCsvLine(AttemptCsvHeader()).size() && row.back() == factors);
+		};
+		ok &= Check("CSV ends with miss_factors", AttemptCsvHeader().ends_with(",stick_path,miss_factors"));
+		expect("all on green limits including 108.33 ms", "");
+		ok &= Check("plain message", a.diagnosisText == "Didn't stick (2 wheels), no single cause");
+		a.flipAngleDeg = 80;
+		expect("upper green limit", "");
+		a.flipAngleDeg = 45;
+		expect("low flip at yellow limit", "flip");
+		a.flipAngleDeg = 90;
+		expect("high flip at yellow limit", "flip");
+		a.flipAngleUndefined = true;
+		expect("ignore undefined flip", "");
+		a.flipAngleUndefined = false;
+		a.flipAngleDeg = 60;
+		a.speedFirstPress = 1300;
+		expect("slow only", "speed");
+		a.speedFirstPress = 1780;
+		a.travelAngleDeg = 25;
+		expect("upward only", "upward");
+		a.travelAngleDeg = 0;
+		a.holdTicks = 8;
+		expect("hold at yellow limit", "hold");
+		a.holdTicks = 6;
+		a.pressToPressTicks = 15;
+		expect("press at yellow limit", "press");
+		ok &= Check("speed-specific target", a.diagnosisText.find("117 ms") != std::string::npos);
+		a.holdTicks = 8;
+		a.flipAngleDeg = 90;
+		expect("three tied, keep first two", "press;hold");
+		a.pressToPressTicks = 14;
+		a.holdTicks = 7;
+		a.travelAngleDeg = 25;
+		expect("rank three different scores", "flip;upward");
+		config.holdMaxMs = 0;
+		config.upwardAngle = 25;
+		expect("disabled hold and configured upward threshold", "flip");
+		a.speedFirstPress = 1200;
+		expect("late beats scrape", "", Diagnosis::TooLate);
+		a.pressToPressTicks = 13;
+		a.holdTicks = 9;
+		config.holdMaxMs = 67;
+		expect("long hold beats scrape", "", Diagnosis::HeldTooLong);
+		a.flipAngleDeg = 91;
+		expect("bad angle beats hold", "", Diagnosis::BadFlipAngle);
+		a.make = true;
+		expect("make unchanged", "", Diagnosis::None);
+		return ok ? 0 : 1;
 	}
 
 	std::vector<std::string> ReadLines(const std::filesystem::path& path)
@@ -169,6 +240,10 @@ namespace
 
 int main(int argc, char** argv)
 {
+	if (argc == 2 && std::string(argv[1]) == "--test-factors")
+		return TestFactors();
+	if ((argc == 3 || (argc == 4 && std::string(argv[3]) == "--flat")) && std::string(argv[1]) == "--compare")
+		return CompareDiagnoses(argv[2], argc == 4);
 	if (argc == 2 && std::string(argv[1]) == "--test-logger")
 		return TestLogger();
 

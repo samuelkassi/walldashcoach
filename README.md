@@ -23,6 +23,8 @@ The default view shows the timing bars, the verdict, the stick display and speed
 - **Release to press:** time from letting go of the first jump to the second press. This one is for information, and has no target.
 - **Verdict:** MAKE or MISS, with the reason for a miss.
 
+If you touched the wall but didn't stick, the verdict shows up to two things to try next. It compares press timing at your speed, first jump hold, flip angle, approach speed and upward travel. The further a value is past green, the higher it ranks. If everything was in range, you'll see "no single cause". These hints never change whether the dash counts as a make.
+
 ![The overlay after a miss, reporting a flip angle of 44 degrees as too forward](docs/images/overlay-miss.jpg)
 
 **At the bottom:**
@@ -38,6 +40,16 @@ Three greens almost always means a make. If you are missing, start with press to
 Times are in game time, so at 50% speed the overlay also shows the real time your hands took.
 
 ## Options
+
+**Upgrading from 1.2** keeps your saved bands. Use **Apply updated 1.3 bands** once to update only settings that still match the previous defaults. This includes any values you set back to those defaults yourself. The button disappears after use. All bands are tunable.
+
+| Setting | New default | Where to adjust it |
+|---|---|---|
+| Press below 1300 uu/s | Green through 100 ms, yellow through 108 ms | Press to press bands |
+| First jump hold | Green through 50 ms, yellow through 67 ms | Advanced, Hold bands |
+| Flip angle | Green from 50 to 80 degrees, yellow out to 45 and 90 | Flip angle bands |
+| Slow approach (`walldash_slow_speed`) | Below 1450 uu/s | Didn't stick |
+| Upward travel (`walldash_upward_angle`) | Above 15 degrees | Didn't stick |
 
 Everything can be changed in the settings window, including every band and each panel's position and size. Make and miss rules, hold bands, surface detection and logging are under Advanced.
 
@@ -86,7 +98,7 @@ It writes copies of your attempt files to `<BakkesMod data folder>/walldashcoach
 
 ## Where the numbers come from
 
-The default bands come from about 1,200 recorded dashes by one player, and held up when tested on about 1,400 more. They aim at making the dash, not at the fastest possible press, so stronger players will likely want tighter limits.
+The updated bands draw on 9,797 normal-speed flat-wall dashes by one controller player without air roll. Tune them to your own inputs and approach speed.
 
 - [What drives a make](docs/CALIBRATION.md): flip angle, timing and speed.
 - [Chains](docs/PHASE4_RESULTS.md): the turn before a dash, speed lost between dashes and reaching supersonic.
@@ -114,6 +126,8 @@ The attempt logic in `src/core` does not depend on the BakkesMod SDK, so it can 
 ```
 msbuild tests\ReplayLogs.vcxproj -p:Configuration=Release -p:Platform=x64
 build\tests\ReplayLogs.exe tests\data\debug_ticks_50pct.csv --speed 0.5 --expect-left 6/12 --expect-right 10/10 --expect-diagnosis too_early=1
+build\tests\ReplayLogs.exe --test-factors
+build\tests\ReplayLogs.exe --compare "%APPDATA%\bakkesmod\bakkesmod\data\walldashcoach" --flat
 ```
 
 ## How it was built

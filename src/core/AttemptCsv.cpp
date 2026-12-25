@@ -13,24 +13,27 @@ namespace walldash
 	namespace
 	{
 		constexpr float kNormalSpeedMin = 0.95f;
+	}
 
-		// Splits on commas outside quotes, keeping each field's text exactly as written.
-		std::vector<std::string> SplitCsvLine(const std::string& line)
+	// Splits on commas outside quotes, keeping each field's text exactly as written.
+	std::vector<std::string> SplitCsvLine(const std::string& line)
+	{
+		std::vector<std::string> fields(1);
+		bool quoted = false;
+		for (char c : line)
 		{
-			std::vector<std::string> fields(1);
-			bool quoted = false;
-			for (char c : line)
-			{
-				if (c == '"')
-					quoted = !quoted;
-				if (c == ',' && !quoted)
-					fields.emplace_back();
-				else
-					fields.back() += c;
-			}
-			return fields;
+			if (c == '"')
+				quoted = !quoted;
+			if (c == ',' && !quoted)
+				fields.emplace_back();
+			else
+				fields.back() += c;
 		}
+		return fields;
+	}
 
+	namespace
+	{
 		std::string Number(float value, int decimals = 2)
 		{
 			return std::isnan(value) ? std::string() : std::format("{:.{}f}", value, decimals);
@@ -91,7 +94,7 @@ namespace walldash
 			"throttle_fraction,boost_fraction,powerslide_fraction,air_roll_fraction,"
 			"first_touch_ticks,reattach_ticks,max_wheels,car_up_dot_normal,chain_id,chain_index,speed_lost_since_last,dashes_to_supersonic,max_total_speed,"
 			"prepress_ticks,travel_angle_prepress,travel_angle_prepress_min,turn_size_prepress,height_drop_prepress,speed_change_prepress,wheels_min_prepress,normal_speed_at_press,"
-			"stick_path";
+			"stick_path,miss_factors";
 	}
 
 	std::string AttemptCsvRow(const AttemptResult& a, const std::string& timestamp, const std::string& sessionId, int attemptId)
@@ -124,7 +127,7 @@ namespace walldash
 			<< a.chainId << ',' << a.chainIndex << ',' << Number(a.speedLostSinceLast, 1) << ',' << Ticks(a.dashesToSupersonic) << ',' << Number(a.maxTotalSpeed, 1) << ','
 			<< a.prepressTicks << ',' << Number(a.travelAnglePrepress, 1) << ',' << Number(a.travelAnglePrepressMin, 1) << ',' << Number(a.turnSizePrepress, 1) << ','
 			<< Number(a.heightDropPrepress, 1) << ',' << Number(a.speedChangePrepress, 1) << ',' << Ticks(a.wheelsMinPrepress) << ',' << Number(a.normalSpeedAtPress, 1) << ','
-			<< StickPath(a.stickPath);
+			<< StickPath(a.stickPath) << ',' << a.missFactors;
 		return row.str();
 	}
 

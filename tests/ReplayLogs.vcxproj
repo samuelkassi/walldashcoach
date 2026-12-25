@@ -38,6 +38,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="ReplayLogs.cpp" />
+    <ClCompile Include="..\tools\CompareDiagnoses.cpp" />
     <ClCompile Include="..\src\core\AttemptTracker.cpp" />
     <ClCompile Include="..\src\core\AttemptCsv.cpp" />
     <ClCompile Include="..\src\core\AttemptLogger.cpp" />

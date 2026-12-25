@@ -93,14 +93,14 @@ namespace walldash
 		float uprightDot = 0.9f;
 		int speedWindowTicks = 18;
 		PressBand pressBands[kPressBandCount] = {
-			{ 100.f, 117.f },
+			{ 100.f, 108.f },
 			{ 108.f, 108.f },
 			{ 108.f, 117.f },
 			{ 117.f, 125.f },
 			{ 125.f, 133.f },
 		};
 		float holdGreenMs = 50.f;
-		float holdMaxMs = 75.f; // Above this is red and a miss reason. 0 turns the miss reason off.
+		float holdMaxMs = 67.f; // Above this is red and a miss reason. 0 turns the miss reason off.
 		int spamPresses = 4;
 		float curveUpZ = 0.1f;
 		float cornerAxis = 0.98f;
@@ -113,8 +113,10 @@ namespace walldash
 		// inside yellow is acceptable, and outside yellow is a miss reason.
 		float flipYellowMin = 45.f;
 		float flipGreenMin = 50.f;
-		float flipGreenMax = 70.f;
-		float flipYellowMax = 85.f;
+		float flipGreenMax = 80.f;
+		float flipYellowMax = 90.f;
+		float slowSpeed = 1450.f;
+		float upwardAngle = 15.f;
 
 		int chainGapTicks = 120; // Longest gap from reattaching to the next first jump in a chain.
 		int prepressWindowTicks = 30; // How far back the measures before the first press look.
@@ -142,6 +144,7 @@ namespace walldash
 		bool make = false;
 		Diagnosis diagnosis = Diagnosis::Unclassified;
 		std::string diagnosisText;
+		std::string missFactors;
 
 		Surface surface = Surface::SideWall;
 		WallSide wallSide = WallSide::Left;

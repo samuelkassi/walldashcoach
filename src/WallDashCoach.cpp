@@ -369,7 +369,7 @@ void WallDashCoach::RegisterCvars()
 	}
 	RegisterConfigCvar("walldash_hold_green_ms", "50", "First jump hold up to this is in the green band",
 		[](AttemptConfig& c, float v) { c.holdGreenMs = v; });
-	RegisterConfigCvar("walldash_hold_max_ms", "75", "First jump hold above this is red and a miss reason. 0 turns the miss reason off",
+	RegisterConfigCvar("walldash_hold_max_ms", std::format("{:.0f}", defaults.holdMaxMs), "First jump hold above this is red and a miss reason. 0 turns the miss reason off",
 		[](AttemptConfig& c, float v) { c.holdMaxMs = v; });
 	RegisterConfigCvar("walldash_spam_presses", "4", "Jump presses in one attempt that mark it as spam_input",
 		[](AttemptConfig& c, float v) { c.spamPresses = static_cast<int>(v); });
@@ -395,10 +395,16 @@ void WallDashCoach::RegisterCvars()
 		[](AttemptConfig& c, float v) { c.flipYellowMin = v; });
 	RegisterConfigCvar("walldash_flip_green_min", "50", "Flip angle from here is in the green band",
 		[](AttemptConfig& c, float v) { c.flipGreenMin = v; });
-	RegisterConfigCvar("walldash_flip_green_max", "70", "Flip angle up to here is in the green band",
+	RegisterConfigCvar("walldash_flip_green_max", std::format("{:.0f}", defaults.flipGreenMax), "Flip angle up to here is in the green band",
 		[](AttemptConfig& c, float v) { c.flipGreenMax = v; });
-	RegisterConfigCvar("walldash_flip_yellow_max", "85", "Flip angle above this is too sideways, a miss reason",
+	RegisterConfigCvar("walldash_flip_yellow_max", std::format("{:.0f}", defaults.flipYellowMax), "Flip angle above this is too sideways, a miss reason",
 		[](AttemptConfig& c, float v) { c.flipYellowMax = v; });
+
+	RegisterConfigCvar("walldash_slow_speed", std::format("{:.0f}", defaults.slowSpeed), "Flag slower approaches when a dash doesn't stick",
+		[](AttemptConfig& c, float v) { c.slowSpeed = v; });
+	RegisterConfigCvar("walldash_upward_angle", std::format("{:.0f}", defaults.upwardAngle), "Flag steeper upward travel when a dash doesn't stick",
+		[](AttemptConfig& c, float v) { c.upwardAngle = v; });
+	cvarManager->registerCvar("walldash_bands_130_applied", "0", "Already opted into the 1.3 band update", true, true, 0, true, 1);
 
 	overlay.RegisterCvars(cvarManager);
 	resettableCvars.insert(resettableCvars.end(), overlay.CvarNames().begin(), overlay.CvarNames().end());

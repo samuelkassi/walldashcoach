@@ -516,15 +516,85 @@ namespace walldash
 		measureAt(attempt.pressToPressTicks, attempt.stickAngleSecondPress, attempt.stickSumSecondPress);
 
 		FinishChainEntry();
-		Diagnose();
+		Diagnose(attempt, config);
 
 		if (onFinished)
 			onFinished(attempt);
 	}
 
-	void AttemptTracker::Diagnose()
+	namespace
 	{
-		AttemptResult& a = attempt;
+		void ExplainScrape(AttemptResult& a, const AttemptConfig& c)
+		{
+			struct Factor
+			{
+				float score;
+				const char* name;
+				std::string text;
+			};
+			Factor best[2]{};
+			// Keep the first two in check order on ties. Missing measurements
+			// never pass the positive excess check.
+			auto consider = [&](float excess, float span, const char* name, auto describe)
+			{
+				if (!(excess > 0.f) || span <= 0.f)
+					return;
+				const float score = std::min(1.f, excess / span);
+				if (score <= best[1].score)
+					return;
+				const int slot = score > best[0].score ? 0 : 1;
+				if (slot == 0)
+					best[1] = std::move(best[0]);
+				best[slot] = { score, name, describe() };
+			};
+
+			const PressBand& band = c.PressBandFor(a.speedFirstPress);
+			// Score whole milliseconds, matching the displayed tick times.
+			const float press = std::round(a.PressToPressMs());
+			const float hold = std::round(a.HoldMs());
+			consider(press - band.greenMs, band.yellowMs - band.greenMs, "press", [&] {
+				return std::format("press {:.0f} ms at {:.0f} uu/s (aim <= {:.0f} ms)", press, a.speedFirstPress, band.greenMs);
+			});
+			consider(hold - c.holdGreenMs, c.holdMaxMs - c.holdGreenMs, "hold", [&] {
+				return std::format("held {:.0f} ms (aim <= {:.0f} ms)", hold, c.holdGreenMs);
+			});
+			if (!a.flipAngleUndefined)
+			{
+				const bool low = a.flipAngleDeg < c.flipGreenMin;
+				const float excess = low ? c.flipGreenMin - a.flipAngleDeg : a.flipAngleDeg - c.flipGreenMax;
+				const float span = low ? c.flipGreenMin - c.flipYellowMin : c.flipYellowMax - c.flipGreenMax;
+				consider(excess, span, "flip", [&] {
+					return std::format("flip {:.1f} deg (aim {:.0f} to {:.0f})", a.flipAngleDeg, c.flipGreenMin, c.flipGreenMax);
+				});
+			}
+			// At default thresholds, roughly the most extreme tenth of slow
+			// or upward scrapes reach full score (900 uu/s and 35 degrees).
+			consider(c.slowSpeed - a.speedFirstPress, 550.f, "speed", [&] {
+				return std::format("speed {:.0f} uu/s (aim >= {:.0f})", a.speedFirstPress, c.slowSpeed);
+			});
+			consider(a.travelAngleDeg - c.upwardAngle, 20.f, "upward", [&] {
+				return std::format("travel {:.1f} deg up (aim <= {:.0f})", a.travelAngleDeg, c.upwardAngle);
+			});
+
+			a.diagnosisText = std::format("Didn't stick ({} wheel{})", a.maxWheels, a.maxWheels == 1 ? "" : "s");
+			if (!best[0].name)
+				a.diagnosisText += ", no single cause";
+			for (const auto& factor : best)
+			{
+				if (!factor.name)
+					break;
+				a.diagnosisText += ", ";
+				a.diagnosisText += factor.text;
+				if (!a.missFactors.empty())
+					a.missFactors += ';';
+				a.missFactors += factor.name;
+			}
+		}
+	}
+
+	void Diagnose(AttemptResult& a, const AttemptConfig& config)
+	{
+		a.missFactors.clear();
 
 		if (a.make)
 		{
@@ -595,7 +665,7 @@ namespace walldash
 		if (a.firstTouchTicks >= 0 && a.maxWheels < config.makeMinWheels)
 		{
 			a.diagnosis = Diagnosis::Scraped;
-			a.diagnosisText = std::format("Scraped: touched with {} wheels but didn't stick", a.maxWheels);
+			ExplainScrape(a, config);
 			return;
 		}
 

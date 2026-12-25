@@ -48,6 +48,39 @@ void WallDashCoach::RenderSettings()
 	SettingsCheckbox("Split session stats by wall", "walldash_stats_by_wall");
 	SettingsCheckbox("Show average speed gain in session stats", "walldash_stats_speed_gain");
 
+	// Saved values can be deliberate even when they match an old default.
+	// Recheck each value on the game thread before updating it.
+	static const struct { const char* name; float oldValue; } bands[] = {
+		{ "walldash_press_yellow_ms_1", 117.f },
+		{ "walldash_hold_max_ms", 75.f },
+		{ "walldash_flip_green_max", 70.f },
+		{ "walldash_flip_yellow_max", 85.f },
+	};
+	auto applied = cvarManager->getCvar("walldash_bands_130_applied");
+	if (!applied.IsNull() && !applied.getBoolValue())
+	{
+		for (const auto& band : bands)
+		{
+			auto value = cvarManager->getCvar(band.name);
+			if (value.IsNull() || value.getFloatValue() != band.oldValue)
+				continue;
+			ImGui::TextWrapped("Only matching values change. Under 1300 uu/s, yellow goes from 117 to 108 ms. Hold goes from 75 to 67 ms. Flip limits go from 70/85 to 80/90 degrees.");
+			if (ImGui::Button("Apply updated 1.3 bands"))
+				gameWrapper->Execute([manager = cvarManager, applied](GameWrapper*) mutable {
+					if (applied.getBoolValue())
+						return;
+					for (const auto& entry : bands)
+					{
+						auto current = manager->getCvar(entry.name);
+						if (!current.IsNull() && current.getFloatValue() == entry.oldValue)
+							current.ResetToDefault();
+					}
+					applied.setValue(1);
+				});
+			break;
+		}
+	}
+
 	if (ImGui::CollapsingHeader("Overlay panels"))
 	{
 		for (const OverlayPanel& panel : overlay.Panels())
@@ -121,6 +154,12 @@ void WallDashCoach::RenderSettings()
 		SettingsSlider("Green from", "walldash_flip_green_min", 0.f, 90.f, "%.0f");
 		SettingsSlider("Green up to", "walldash_flip_green_max", 0.f, 90.f, "%.0f");
 		SettingsSlider("Too sideways above", "walldash_flip_yellow_max", 0.f, 120.f, "%.0f");
+	}
+
+	if (ImGui::CollapsingHeader("Didn't stick"))
+	{
+		SettingsSlider("Flag speeds below (uu/s)", "walldash_slow_speed", 0.f, 2300.f, "%.0f");
+		SettingsSlider("Flag upward travel above (degrees)", "walldash_upward_angle", 0.f, 90.f, "%.0f");
 	}
 
 	if (ImGui::CollapsingHeader("Speed gain"))

@@ -272,7 +272,16 @@ void Overlay::DrawVerdict(CanvasWrapper& canvas, const OverlayPanel& panel, cons
 	if (a.spamInput)
 		detail += " (spam input, left out of stats)";
 	const float wordWidth = canvas.GetStringSize(word, bigScale, bigScale).X;
-	DrawText(canvas, detail, Vector2F{ pos.X + wordWidth + 12.f * scale, pos.Y + 5.f * scale }, kTextScale * scale, kWhite);
+	const Vector2F start{ pos.X + wordWidth + 12.f * scale, pos.Y + 5.f * scale };
+	float detailScale = kTextScale * scale;
+	if (a.diagnosis == walldash::Diagnosis::Scraped)
+	{
+		const float width = canvas.GetStringSize(detail, detailScale, detailScale).X;
+		const float available = screen.X - start.X - 8.f;
+		if (width > available && available > 0.f)
+			detailScale *= available / width;
+	}
+	DrawText(canvas, detail, start, detailScale, kWhite);
 }
 
 void Overlay::DrawSurfaceNote(CanvasWrapper& canvas, const OverlayPanel& panel, const OverlayData& data, float scale)

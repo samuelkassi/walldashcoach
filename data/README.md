@@ -20,3 +20,5 @@ It was all played on a controller with a dodge deadzone of 0.90, a controller de
 - **Filter before comparing makes.** Some attempts are deliberate tests from early sessions, such as flips toward the floor. A sensible filter for real dashes is `game_speed >= 0.95`, a `surface` of `side_wall` or `back_wall`, `air_roll_fraction == 0`, `second_press_result == "dodge"`, `press_to_press_ticks <= 21` and `flip_angle_deg` between 0 and 90.
 
 `stick_path` holds one `pitch:yaw` pair per tick from the first press up to the dodge, separated by semicolons.
+
+Starting with 1.3, new logs append `miss_factors` after `stick_path`. A `scraped` miss lists up to two hints in display order, such as `press;hold`. The possible names are `press`, `hold`, `flip`, `speed` and `upward`. The field stays empty for makes, other misses and scrapes with no factor past green. Older files retain their original columns.
